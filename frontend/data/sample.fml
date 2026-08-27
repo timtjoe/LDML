@@ -1,0 +1,16 @@
+<entry id="entry-01" version="0.1">
+  <title>Local Forum Sample</title>
+  <metadata>
+    <author>Atlas</author>
+  </metadata>
+  <content>
+    <section>
+      <heading level="2">Why the forum matters</heading>
+      <paragraph>FML keeps <marker type="fact">meaning</marker> and <marker type="misinformation">noise</marker> separate.</paragraph>
+      <paragraph>This text includes a <breakpoint id="bp-1" type="note">note</breakpoint> and a source <reference target="src-1">citation</reference>.</paragraph>
+      <source id="src-1">
+        <paragraph>Reference material: sqlite + semantic markup.</paragraph>
+      </source>
+    </section>
+  </content>
+</entry>

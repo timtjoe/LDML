@@ -1,0 +1,23 @@
+
+I want to build a text-based forum that is highly focused on comments. The unique feature is that people can add comments to breakpoints, much like how you can in VS Code during debugging. The text reader is the text editor—it is living text. Instead of fixed text, each piece of content can be edited, and users can view the edit history by clicking, much like how diffs work in a VCS. People can highlight parts of text to colorize them as slop, misinformation, or fact, or add comments which then attach to the breakpoint.
+
+Here are the constraints I want for this system:
+
+1. Portability & Storage: It must be on the web and highly portable. I want to be able to take the code and move it to another server like copying and pasting a folder, point a domain, and have it work instantly. No external DB, but the DB must perform like any other DB—supporting automatic backups, replication, and clustering while remaining stored directly as files and folders.
+
+2. Separation of Concerns: I want the styling aspect to be isolated from the markup, interactivity, and stateful language, all while respecting constraint one.
+
+3. Zero Setup & Hybrid Runtime: No extra setup for styling, markup, interactivity, or state (both client-side and server-side state)—it must "just work," operating as both server and client. The client must only do what it can, and the server must do what it can, without breaking constraint one.
+
+The markup language must be semantic and extensible using named tags or custom keyword features. Instead of using `<div>` for all of its content, I want tags like `<entry>`, `<content>`, `<marker>`, `<breakpoint>`, `<switch>`, etc., with the ability to create my own markup tags and build upon them.
+
+What is the best tech stack out there in terms of DB, styling, and markup? Assume the candidate list includes XML, HTML, STML, XSS, CSS, other styling languages, SQL, SQLite, DuckDB, Tailscale, JavaScript, TypeScript, Go, Zig, Rust, React, Ripple, Vue, Angular, TanStack, React Router, etc. You have the right to look back in history to bring back technologies that are in little use today but would be suitable and helpful—you have an endlessly exploratory mind.
+
+---
+
+Architectural Recommendations
+
+* Database (Folder-based + Replication):** **SQLite + Litestream (or LiteFS)**. SQLite lives as a simple file inside your application folder. Litestream provides continuous background replication and automatic backups without needing a managed database server.
+* **Semantic Extensible Markup:** **Web Components (Custom Elements)** or **XML + XSLT**. Custom Elements natively allow custom HTML tags like `<breakpoint>`, `<entry>`, and `<switch>` directly in browser markup. Historically, XML transformed via XSLT allowed semantic custom tags rendered seamlessly across client and server without build tools.
+* **Portable Runtime (Zero-Setup Folder):** **Go (Single Executable)** or **PocketBase**. Go compiles the web server, SQLite database engine, and frontend assets into a single binary inside a single folder. You can copy the folder to any machine, point your domain, and run it immediately.
+* **Styling & Interactivity:** **Vanilla CSS with Shadow DOM encapsulation** + **HTMX**. Shadow DOM guarantees style isolation, while HTMX handles server/client reactivity without heavy framework build pipelines.

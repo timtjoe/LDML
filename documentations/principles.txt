@@ -1,0 +1,133 @@
+Core Architectural Principles
+
+ABSTRACT
+
+This document defines the foundational architectural principles for the Forum,
+a system that treats digital conversation as an evolving, annotated manuscript
+rather than a chronological feed. These principles establish immutable guardrails to insulate the system against web rot, broken anchors, lost context, and framework lock-in.
+
+SECTION 1: INTRODUCTION & PURPOSE
+
+Traditional forum engines prioritize short-lived activity streams over document
+durability. The Forum model shifts the primitive object from a transient "post" to a living "document." Every architectural decision specified herein enforces data stability, semantic isolation, and deterministic failure recovery.
+
+SECTION 2: ARCHITECTURAL PRINCIPLES
+
+P1 -- Document First
+The primary structural unit of the system is the entry (document), not the post.
+Discussions exist solely as attributes or annotations of a document.
+Reference: Inspired by the target-centric model in the W3C Web Annotation Data
+Model ([https://www.w3.org/TR/annotation-model/#targets](https://www.google.com/search?q=https://www.w3.org/TR/annotation-model/%23targets)), where annotations target a persistent core resource.
+
+P2 -- Location First
+Discussion threads MUST anchor to a distinct location or range within a document
+rather than appending to a flat timeline.
+Reference: Anchoring mechanisms adapt the multi-selector approaches defined in
+W3C Web Annotation Selectors ([https://www.w3.org/TR/annotation-model/#selectors](https://www.google.com/search?q=https://www.w3.org/TR/annotation-model/%23selectors)).
+
+P3 -- History is Immutable
+Published revisions are permanent. Modifications construct new revision states;
+historical states are never overwritten or deleted in-place.
+Reference: Mirrors the append-only Directed Acyclic Graph (DAG) used in Git
+Internals - Object Storage ([https://git-scm.com/book/en/v2/Git-Internals-Git-Objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)) and the immutable event ledgers in the Microsoft Event Sourcing Pattern ([https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing)).
+
+P4 -- Semantics Before Presentation
+Forum Markup Language (FML) describes structural meaning and intent, completely
+decoupled from layout algorithms or CSS rules.
+Reference: Adheres to abstract syntax tree design patterns established by the
+Unist (Universal Syntax Tree) Specification ([https://github.com/syntax-tree/unist](https://github.com/syntax-tree/unist)).
+
+P5 -- FML is Independent of HTML
+FML MAY serialize to HTML for browser display, but its canonical specification
+MUST NOT depend on browser DOM interfaces, layout behaviors, or CSS parsing rules.
+
+P6 -- SQLite is the Reference Persistence Implementation
+A complete standalone deployment MUST operate against a single local SQLite database file without requiring external server processes.
+Reference: Follows guidelines set in SQLite As An Application File Format
+([https://www.sqlite.org/appfileformat.html](https://www.sqlite.org/appfileformat.html)).
+
+P7 -- Optional Infrastructure Cannot Become Mandatory Architecture
+Enhancements such as distributed replication, local WASM databases, or object storage backups MAY augment the system, but the application MUST remain operational if these layers are removed.
+Reference: Built on the structural decoupling patterns seen in LiteFS Architecture
+([https://fly.io/docs/litefs/architecture/](https://www.google.com/search?q=https://fly.io/docs/litefs/architecture/)).
+
+P8 -- Progressive Enhancement
+A document MUST remain readable and navigable in standard HTTP browsers without relying on client-side JavaScript execution.
+Reference: Complies with the resilient web strategies documented in the UK Government Digital Service (GDS) Progressive Enhancement Standard
+([https://www.gov.uk/service-manual/technology/using-progressive-enhancement](https://www.gov.uk/service-manual/technology/using-progressive-enhancement)).
+
+P9 -- Server is Canonical
+The server database is the authoritative source of truth. Local browser state (e.g., IndexedDB, OPFS) serves strictly as a temporary workspace, replica, or cache.
+Reference: Operates as a server-authoritative variant of Ink & Switch's Local-First Software Essay ([https://www.inkandswitch.com/local-first/](https://www.inkandswitch.com/local-first/)).
+
+P10 -- Extensions Cannot Compromise the Security Boundary
+FML structural extensions MUST remain purely declarative. Executable extensions are prohibited unless executed inside a sandboxed, memory-isolated runtime.
+Reference: Extends the encapsulation boundaries defined in the W3C Web Components Shadow DOM Specification ([https://www.w3.org/TR/shadow-dom/](https://www.w3.org/TR/shadow-dom/)).
+
+P11 -- Stable Identity Over Offsets
+Text anchors MUST use contextual and structural selectors rather than absolute
+character offsets. Character offsets represent transient view positions, not permanent identities.
+Reference: Utilizes context-aware text matching algorithms detailed in Ink & Switch: Peritext (Rich Text CRDTs) ([https://www.inkandswitch.com/peritext/](https://www.inkandswitch.com/peritext/)).
+
+P12 -- Explicit Failure Modes
+Every subsystem MUST define a fallback behavior when operational dependencies fail or degrade.
+
+SECTION 3: SUBSYSTEM FAILURE MODE MATRIX
+
+Subsystem: JavaScript Engine
+Failure Condition: Script blocked or disabled
+Required Fallback Behavior: Render plain HTML/FML documents with standard forms.
+
+Subsystem: SQLite WASM
+Failure Condition: Initialization or browser crash
+Required Fallback Behavior: Fall back to standard server-rendered HTTP requests.
+
+Subsystem: OPFS (Origin Private FS)
+Failure Condition: Unhandled storage quota/access error
+Required Fallback Behavior: Bypass client caching; fetch reads directly from network.
+
+Subsystem: Network Link
+Failure Condition: Packet loss or offline state
+Required Fallback Behavior: Queue read-only local views; block new revision writes.
+
+Subsystem: SSE / WebSockets
+Failure Condition: Stream connection drop
+Required Fallback Behavior: Fall back to HTTP long-polling or manual pull refresh.
+
+Subsystem: Database Replica
+Failure Condition: Node partition or sync failure
+Required Fallback Behavior: Sever replica link; read strictly from canonical primary.
+
+Subsystem: Database Primary
+Failure Condition: Host process termination
+Required Fallback Behavior: Enter read-only mode using last-known SQLite snapshot.
+
+Subsystem: Backup Storage
+Failure Condition: Remote target unreachable
+Required Fallback Behavior: Log alert locally; continue writing to primary SQLite DB.
+
+Subsystem: Anchor Resolution
+Failure Condition: Context text altered or missing
+Required Fallback Behavior: Highlight approximate block boundary with warning flag.
+
+SECTION 4: CONFORMANCE & ACCEPTANCE
+
+This milestone reaches Acceptance status when:
+
+1. Every subsequent technical specification explicitly references these principles in its rationale.
+2. No future architectural, database, or UI decision violates principles P1 through P12.
+
+SECTION 5: NORMATIVE REFERENCES
+
+* W3C Web Annotation Architecture:
+[https://www.w3.org/TR/annotation-model/](https://www.w3.org/TR/annotation-model/)
+* Git Source Control Internals:
+[https://git-scm.com/book/en/v2/Git-Internals-Git-Objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)
+* Unist Syntax Tree Specification:
+[https://github.com/syntax-tree/unist](https://github.com/syntax-tree/unist)
+* SQLite Application Format Guidelines:
+[https://www.sqlite.org/appfileformat.html](https://www.sqlite.org/appfileformat.html)
+* UK GDS Progressive Enhancement Standard:
+[https://www.gov.uk/service-manual/technology/using-progressive-enhancement](https://www.gov.uk/service-manual/technology/using-progressive-enhancement)
+* Erlang/OTP Fault Isolation Architecture:
+[https://www.erlang.org/doc/system/design_principles.html](https://www.erlang.org/doc/system/design_principles.html)

@@ -1,0 +1,762 @@
+               Forum Markup Language (FML) Version 0.1 Specification
+
+Abstract
+
+   This document defines the specification for Forum Markup Language (FML)
+   version 0.1, a semantic, declarative document markup language engineered
+   for living text systems. FML decouples semantic document structure, provenance, range-based annotations, and persistent breakpoint discussions from client rendering and presentation layers. This specification defines the lexical syntax, formal ABNF grammar, core element vocabulary, attribute rules, Abstract Syntax Tree (AST) schema, deterministically bounded parsing
+   algorithms, namespace extension mechanisms, security boundaries, and canonical HTML transformation mappings required to construct a conforming FML implementation.
+
+
+Table of Contents
+
+   1.  Introduction
+       1.1.  Purpose and Scope
+       1.2.  Requirements Language
+   2.  Lexical Specification and Syntax Rules
+       2.1.  Character Encoding and Legal Characters
+       2.2.  Case Sensitivity
+       2.3.  Quoting and Attribute Values
+       2.4.  Comments
+       2.5.  Entity and Character References
+       2.6.  Whitespace Processing
+       2.7.  Error Handling Philosophy
+   3.  Formal ABNF Grammar
+   4.  Abstract Syntax Tree (AST) Specification
+       4.1.  AST Node Structure
+       4.2.  Node Types and Categories
+   5.  Core Vocabulary and Content Models
+       5.1.  Root and Structural Elements
+       5.2.  Block Elements
+       5.3.  Inline, Annotation, and Provenance Elements
+       5.4.  Control and Alternative Elements
+   6.  Attribute Specification
+       6.1.  Global Attributes
+       6.2.  Element-Specific Attribute Matrix
+   7.  Parsing and Processing Model
+       7.1.  Tokenizer State Machine
+       7.2.  Tree Construction
+       7.3.  Validation Rules
+   8.  Namespace and Extension Mechanism
+       8.1.  Declarative Extension Registration
+       8.2.  Extension Element Syntax
+       8.3.  Preservation and Tolerant Fallbacks
+   9.  Canonical HTML Transformation Rules
+       9.1.  Transformation Pipeline
+       9.2.  Element Mapping Table
+   10. Security Considerations
+       10.1. Cross-Site Scripting (XSS) Prevention
+       10.2. Entity Expansion DoS Mitigation
+       10.3. Extension Sandbox Isolations
+   11. IANA Considerations
+   12. Conformance and Acceptance Criteria
+       12.1. Conformance Classes
+       12.2. Required Test Fixture Matrix
+   13. References
+
+
+1. Introduction
+
+1.1. Purpose and Scope
+
+   Traditional document languages conflate semantic structure with rendering behavior.
+   Forum Markup Language (FML) version 0.1 provides an independent, deterministic,
+   and semantic document specification designed for living manuscripts. FML enables
+   fine-grained text range annotations, persistent breakpoint attachments for sub-text
+   discussions, immutable structural versioning, and provenance tracking.
+
+   FML is defined independently of browser rendering models, HTML parsing quirks,
+   or CSS formatting algorithms. It processes input strictly via an Abstract Syntax
+   Tree (AST) pipeline (FML Source -> Tokenizer -> Parser -> AST -> Validator -> HTML
+   Renderer). This document provides an unambiguous, complete specification from
+   which an engineer can construct a conforming FML parser and processing engine
+   without relying on implicit browser behaviors.
+
+1.2. Requirements Language
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD",
+   "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this
+   document are to be interpreted as described in BCP 14 [RFC2119] [RFC8174] when,
+   and only when, they appear in all capitals, as shown here.
+
+
+2. Lexical Specification and Syntax Rules
+
+2.1. Character Encoding and Legal Characters
+
+   FML documents MUST be encoded in UTF-8 [RFC3629]. A Byte Order Mark (BOM) U+FEFF
+   MAY be present at the start of a stream, but a conforming processor MUST discard
+   it during tokenization without raising an error.
+
+   Legal characters in an FML document are Unicode code points matching the following
+   ranges:
+   - U+0009 (Tab)
+   - U+000A (Line Feed)
+   - U+000D (Carriage Return)
+   - U+0020 through U+D7FF
+   - U+E000 through U+FFFD
+   - U+10000 through U+10FFFF
+
+   Control characters in the ranges U+0000-U+0008, U+000B-U+000C, U+000E-U+001F,
+   and U+007F-U+009F MUST NOT appear in an FML document. Their presence MUST trigger
+   a fatal parsing error in strict mode.
+
+2.2. Case Sensitivity
+
+   - Element Names: Element names MUST be lower-case ASCII strings matching the
+     pattern [a-z][a-z0-9-]* . Element names are strictly case-sensitive. Upper-case
+     characters (e.g., <ENTRY> or <Entry>) are syntactically invalid.
+   - Attribute Names: Attribute names MUST be lower-case ASCII strings matching
+     the pattern [a-z][a-z0-9-]* . Attribute names are strictly case-sensitive.
+   - Attribute Values: Attribute values are case-sensitive UTF-8 strings.
+
+2.3. Quoting and Attribute Values
+
+   Attribute values MUST be enclosed in matching double quotes (ASCII 0x22, ") or
+   single quotes (ASCII 0x27, '). Unquoted attribute values are prohibited.
+
+   To include a double quote inside a double-quoted attribute value, the entity reference
+   &quot; MUST be used. To include a single quote inside a single-quoted attribute
+   value, the entity reference &apos; MUST be used.
+
+2.4. Comments
+
+   FML supports comments using the syntax <!-- comment text --> .
+   - Comments MAY appear anywhere between elements or within mixed text content.
+   - Comments MUST NOT appear inside element opening tags, closing tags, or attributes.
+   - The sequence "--" MUST NOT appear inside comment text.
+   - Nested comments are prohibited.
+   - FML processors MUST remove comments during AST construction; comments do not
+     exist in the normative AST document model.
+
+2.5. Entity and Character References
+
+   FML supports five predefined XML entity references and numeric character references:
+   - &amp;   maps to U+0026 (&)
+   - &lt;    maps to U+003C (<)
+   - &gt;    maps to U+003E (>)
+   - &quot;  maps to U+0022 (")
+   - &apos;  maps to U+0027 (')
+   - Decimal numeric references: &#D; where D is a sequence of decimal digits.
+   - Hexadecimal numeric references: &#xH; where H is a sequence of hex digits.
+
+   Custom entity declarations (e.g., <!ENTITY ...>) are strictly PROHIBITED. Any entity
+   reference other than the five predefined entities or numeric references MUST be
+   rejected as a syntax error.
+
+2.6. Whitespace Processing
+
+   FML defines whitespace as characters U+0020 (Space), U+0009 (Tab), U+000A (LF),
+   and U+000D (CR).
+
+   - Between Block Elements: Whitespace occurring between block-level elements
+     (e.g., between </paragraph> and <paragraph>) is non-significant and MUST be
+     stripped during AST generation.
+   - Within Text / Inline Elements: Whitespace inside text nodes and inline elements
+     is significant. Consecutive whitespace sequences inside text nodes MUST be
+     normalized to a single ASCII Space (U+0020) character during tokenization,
+     except where explicitly wrapped in a block type that overrides normalization
+     (e.g., code blocks in extensions). Leading and trailing whitespace of paragraph
+     and heading text MUST be trimmed.
+
+2.7. Error Handling Philosophy
+
+   An FML processor MUST support two distinct error handling modes:
+
+   1. Strict Mode (Default for Canonical Ingestion and Persistence):
+      The parser fails immediately upon encountering the first syntax error, invalid
+      character, unknown entity, unclosed tag, or validation violation. No AST is
+      produced. An explicit line and column number offset MUST be returned.
+
+   2. Tolerant Mode (Editor Workspace and Local Interactive Views):
+      The parser recovers gracefully from syntax errors:
+      - Unclosed inline tags are automatically closed at the end of their parent block.
+      - Malformed attributes are dropped.
+      - Unknown elements are preserved as generic text wrappers or untyped AST nodes.
+      - Unmatched closing tags are ignored.
+
+
+3. Formal ABNF Grammar
+
+   The formal syntax of FML 0.1 is specified below using Augmented Backus-Naur Form
+   (ABNF) as defined in [RFC5234].
+
+   fml-document    = [ bom ] *whitespace root-element *whitespace
+   bom             = %xEF.BB.BF
+
+   root-element    = entry-element
+
+   entry-element   = "<entry" 1*whitespace attr-list *whitespace ">"
+                     entry-body
+                     "</entry>"
+
+   entry-body      = *whitespace title-element
+                     *whitespace [ metadata-element ]
+                     *whitespace content-element
+                     *whitespace
+
+   title-element    = "<title" [ 1*whitespace attr-list ] *whitespace ">"
+                      inline-text
+                      "</title>"
+
+   metadata-element = "<metadata" [ 1*whitespace attr-list ] *whitespace ">"
+                      *( *whitespace metadata-child ) *whitespace
+                      "</metadata>"
+
+   metadata-child   = author-element / ext-element / comment
+
+   author-element   = "<author" [ 1*whitespace attr-list ] *whitespace ">"
+                      inline-text
+                      "</author>"
+
+   content-element  = "<content" [ 1*whitespace attr-list ] *whitespace ">"
+                      *( *whitespace block-element ) *whitespace
+                      "</content>"
+
+   block-element    = section-element / heading-element / paragraph-element /
+                      quote-element / list-element / source-element /
+                      switch-element / comment
+
+   section-element  = "<section" [ 1*whitespace attr-list ] *whitespace ">"
+                      *( *whitespace block-element ) *whitespace
+                      "</section>"
+
+   heading-element  = "<heading" [ 1*whitespace attr-list ] *whitespace ">"
+                      inline-content
+                      "</heading>"
+
+   paragraph-element = "<paragraph" [ 1*whitespace attr-list ] *whitespace ">"
+                      inline-content
+                      "</paragraph>"
+
+   quote-element    = "<quote" [ 1*whitespace attr-list ] *whitespace ">"
+                      *( *whitespace block-element ) *whitespace
+                      "</quote>"
+
+   list-element     = "<list" [ 1*whitespace attr-list ] *whitespace ">"
+                      1*( *whitespace item-element ) *whitespace
+                      "</list>"
+
+   item-element     = "<item" [ 1*whitespace attr-list ] *whitespace ">"
+                      inline-content
+                      "</item>"
+
+   inline-content   = *( inline-text / inline-element / comment )
+   inline-text      = 1*( char-data / entity-ref )
+
+   inline-element   = marker-element / breakpoint-element / reference-element /
+                      ext-element
+
+   marker-element     = "<marker" 1*whitespace attr-list *whitespace ">"
+                        inline-content
+                        "</marker>"
+
+   breakpoint-element = "<breakpoint" 1*whitespace attr-list *whitespace ">"
+                        inline-content
+                        "</breakpoint>"
+
+   source-element     = "<source" 1*whitespace attr-list *whitespace ">"
+                        *( *whitespace block-element ) *whitespace
+                        "</source>"
+
+   reference-element  = "<reference" 1*whitespace attr-list *whitespace ">"
+                        inline-content
+                        "</reference>"
+
+   switch-element    = "<switch" [ 1*whitespace attr-list ] *whitespace ">"
+                       1*( *whitespace case-element )
+                       *whitespace [ default-element ] *whitespace
+                       "</switch>"
+
+   case-element      = "<case" 1*whitespace attr-list *whitespace ">"
+                       *( *whitespace block-element ) *whitespace
+                       "</case>"
+
+   default-element   = "<default" [ 1*whitespace attr-list ] *whitespace ">"
+                       *( *whitespace block-element ) *whitespace
+                       "</default>"
+
+   ext-element       = "<" ext-name [ 1*whitespace attr-list ] *whitespace ">"
+                       ( inline-content / *( *whitespace block-element ) )
+                       "</" ext-name ">"
+
+   ext-name          = "ext:" 1*tag-char
+
+   attr-list         = attribute *( 1*whitespace attribute )
+   attribute         = attr-name *whitespace "=" *whitespace attr-value
+   attr-name         = 1*tag-char
+   attr-value        = ( %x22 *dquote-char %x22 ) / ( %x27 *squote-char %x27 )
+
+   tag-char          = %x61-7A / %x30-39 / "-" / "_"
+   char-data         = %x20-25 / %x27-3B / %x3D-7E / utf8-multi
+   dquote-char       = %x20-21 / %x23-25 / %x27-7E / entity-ref / utf8-multi
+   squote-char       = %x20-26 / %x28-7E / entity-ref / utf8-multi
+
+   entity-ref        = "&" ( "amp;" / "lt;" / "gt;" / "quot;" / "apos;" /
+                       ( "#" 1*5DIGIT ";" ) / ( "#x" 1*4HEXDIG ";" ) )
+
+   comment           = "<!--" *( comment-char1 / ( "-" comment-char2 ) ) "-->"
+   comment-char1     = %x09 / %x0A / %x0D / %x20-2D / %x2F-7E / utf8-multi
+   comment-char2     = %x09 / %x0A / %x0D / %x20-2D / %x2F-7E / utf8-multi
+
+   whitespace        = %x20 / %x09 / %x0A / %x0D
+   utf8-multi        = %xC2-DF %x80-BF /
+                       %xE0 %xA0-BF %x80-BF / %xE1-EC 2(%x80-BF) /
+                       %xED %x80-9F %x80-BF / %xE0-EF 2(%x80-BF) /
+                       %xF0 %x90-BF 2(%x80-BF) / %xF1-F3 3(%x80-BF) /
+                       %xF4 %x80-8F 2(%x80-BF)
+
+
+4. Abstract Syntax Tree (AST) Specification
+
+4.1. AST Node Structure
+
+   An FML AST MUST be represented as a tree of JSON-compatible node objects. Every
+   node MUST conform to the following schema structure:
+
+   Node Schema:
+   {
+     "type": String,              /* Discriminator: "element" | "text" */
+     "name": String,              /* Tag name, e.g., "entry", "paragraph" */
+     "attributes": Object,        /* Key-value map of string attributes */
+     "children": Array[Node],     /* Ordered array of child Nodes */
+     "position": {
+       "start": { "line": Integer, "column": Integer, "offset": Integer },
+       "end":   { "line": Integer, "column": Integer, "offset": Integer }
+     }
+   }
+
+   Text Node Schema:
+   {
+     "type": "text",
+     "value": String,             /* Normalized text content */
+     "position": { ... }
+   }
+
+4.2. Node Types and Categories
+
+   Each element node in the AST MUST belong to exactly one category:
+   1. Root Node: "entry"
+   2. Metadata Nodes: "title", "metadata", "author"
+   3. Container / Structural Nodes: "content", "section"
+   4. Block Nodes: "heading", "paragraph", "quote", "list", "item", "source",
+      "switch", "case", "default"
+   5. Inline / Annotation Nodes: "marker", "breakpoint", "reference"
+   6. Extension Nodes: Tag names starting with prefix "ext:"
+
+
+5. Core Vocabulary and Content Models
+
+5.1. Root and Structural Elements
+
+5.1.1. <entry>
+   - Description: The canonical root container for an FML document.
+   - Category: Root.
+   - Allowed Parent: None (Must be root element).
+   - Allowed Children: Exactly one <title>, followed by optional <metadata>,
+     followed by exactly one <content>.
+   - Required Attributes: id.
+   - Allowed Attributes: id, version, language, role.
+   - Text Content Allowed: No (Whitespace only, stripped).
+
+5.1.2. <title>
+   - Description: The primary title of the entry document.
+   - Category: Metadata.
+   - Allowed Parent: <entry>.
+   - Allowed Children: Text nodes only.
+   - Required Attributes: None.
+   - Allowed Attributes: id, language.
+   - Text Content Allowed: Yes.
+
+5.1.3. <metadata>
+   - Description: Container for document provenance, authoring info, and extension definitions.
+   - Category: Metadata.
+   - Allowed Parent: <entry>.
+   - Allowed Children: <author> and registered extension metadata nodes.
+   - Required Attributes: None.
+   - Allowed Attributes: None.
+   - Text Content Allowed: No.
+
+5.1.4. <author>
+   - Description: Identity or public key descriptor of the document author.
+   - Category: Metadata.
+   - Allowed Parent: <metadata>.
+   - Allowed Children: Text nodes.
+   - Required Attributes: None.
+   - Allowed Attributes: id, role.
+   - Text Content Allowed: Yes.
+
+5.1.5. <content>
+   - Description: The main body container for document structural nodes.
+   - Category: Structural.
+   - Allowed Parent: <entry>.
+   - Allowed Children: Block elements (<section>, <heading>, <paragraph>, <quote>,
+     <list>, <source>, <switch>).
+   - Required Attributes: None.
+   - Allowed Attributes: None.
+   - Text Content Allowed: No.
+
+5.1.6. <section>
+   - Description: Logical grouping of related blocks within content.
+   - Category: Structural / Block.
+   - Allowed Parent: <content>, <section>.
+   - Allowed Children: Block elements (<heading>, <paragraph>, <quote>, <list>,
+     <source>, <switch>, <section>).
+   - Required Attributes: None.
+   - Allowed Attributes: id, role.
+   - Text Content Allowed: No.
+
+5.2. Block Elements
+
+5.2.1. <heading>
+   - Description: Section heading text.
+   - Category: Block.
+   - Allowed Parent: <content>, <section>.
+   - Allowed Children: Text nodes, inline elements (<marker>, <breakpoint>, <reference>).
+   - Required Attributes: None.
+   - Allowed Attributes: id, level (Enumerated: "1", "2", "3", "4", "5", "6"; Default: "1").
+   - Text Content Allowed: Yes.
+
+5.2.2. <paragraph>
+   - Description: Standard text block.
+   - Category: Block.
+   - Allowed Parent: <content>, <section>, <quote>, <source>, <case>, <default>.
+   - Allowed Children: Text nodes, inline elements (<marker>, <breakpoint>, <reference>).
+   - Required Attributes: None.
+   - Allowed Attributes: id, language.
+   - Text Content Allowed: Yes.
+
+5.2.3. <quote>
+   - Description: Block quotation.
+   - Category: Block.
+   - Allowed Parent: <content>, <section>.
+   - Allowed Children: Block elements (<paragraph>, <list>).
+   - Required Attributes: None.
+   - Allowed Attributes: id, role.
+   - Text Content Allowed: No.
+
+5.2.4. <list>
+   - Description: Ordered or unordered item list.
+   - Category: Block.
+   - Allowed Parent: <content>, <section>, <quote>, <case>, <default>.
+   - Allowed Children: 1 or more <item> elements.
+   - Required Attributes: None.
+   - Allowed Attributes: id, type (Enumerated: "ordered", "unordered"; Default: "unordered").
+   - Text Content Allowed: No.
+
+5.2.5. <item>
+   - Description: Individual list item entry.
+   - Category: Block.
+   - Allowed Parent: <list>.
+   - Allowed Children: Text nodes, inline elements (<marker>, <breakpoint>, <reference>).
+   - Required Attributes: None.
+   - Allowed Attributes: id.
+   - Text Content Allowed: Yes.
+
+5.3. Inline, Annotation, and Provenance Elements
+
+5.3.1. <marker>
+   - Description: Semantic range classification over a text span.
+   - Category: Inline / Annotation.
+   - Allowed Parent: <paragraph>, <heading>, <item>, <reference>, <breakpoint>.
+   - Allowed Children: Text nodes, inline elements.
+   - Required Attributes: type (Enumerated: "fact", "misinformation", "slop", "claim", "disputed").
+   - Allowed Attributes: id, type, role.
+   - Text Content Allowed: Yes.
+
+5.3.2. <breakpoint>
+   - Description: Anchored location attaching a persistent discussion thread to text.
+   - Category: Inline / Annotation.
+   - Allowed Parent: <paragraph>, <heading>, <item>.
+   - Allowed Children: Text nodes, <marker>.
+   - Required Attributes: id, type (Enumerated: "question", "critique", "correction", "note").
+   - Allowed Attributes: id, type, role.
+   - Text Content Allowed: Yes.
+
+5.3.3. <source>
+   - Description: External or embedded provenance material container.
+   - Category: Block.
+   - Allowed Parent: <content>, <section>.
+   - Allowed Children: Block elements (<paragraph>, <quote>).
+   - Required Attributes: id.
+   - Allowed Attributes: id, role, language.
+   - Text Content Allowed: No.
+
+5.3.4. <reference>
+   - Description: Citation link anchoring inline text to a <source> block.
+   - Category: Inline.
+   - Allowed Parent: <paragraph>, <heading>, <item>.
+   - Allowed Children: Text nodes.
+   - Required Attributes: target (MUST match the id of a <source> element in the document).
+   - Allowed Attributes: id, target.
+   - Text Content Allowed: Yes.
+
+5.4. Control and Alternative Elements
+
+5.4.1. <switch>
+   - Description: Declarative block container for alternative content variants.
+   - Category: Control / Block.
+   - Allowed Parent: <content>, <section>.
+   - Allowed Children: 1 or more <case> elements, followed by 0 or 1 <default> element.
+   - Required Attributes: None.
+   - Allowed Attributes: id.
+   - Text Content Allowed: No.
+
+5.4.2. <case>
+   - Description: A conditional content block evaluated against client environment flags.
+   - Category: Control / Block.
+   - Allowed Parent: <switch>.
+   - Allowed Children: Block elements (<paragraph>, <list>, <quote>).
+   - Required Attributes: condition (String flag key).
+   - Allowed Attributes: id, condition.
+   - Text Content Allowed: No.
+
+5.4.3. <default>
+   - Description: Fallback block content when no <case> condition matches.
+   - Category: Control / Block.
+   - Allowed Parent: <switch>.
+   - Allowed Children: Block elements (<paragraph>, <list>, <quote>).
+   - Required Attributes: None.
+   - Allowed Attributes: id.
+   - Text Content Allowed: No.
+
+
+6. Attribute Specification
+
+6.1. Global Attributes
+
+   The following attributes MAY appear on any core FML element:
+   - id: Unique identifier. MUST match regex ^[a-z0-9_-]+$ . ID values MUST be
+     globally unique within an FML document. Duplicate IDs cause a validation failure.
+   - role: String value indicating structural function for custom styling bindings.
+   - language: BCP 47 language tag [RFC5646] (e.g., "en-US", "fr").
+
+6.2. Element-Specific Attribute Matrix
+
++--------------+---------------+-------------------+-----------------------------------+
+| Element      | Required Attr | Optional Attr     | Allowed Values / Constraints      |
++--------------+---------------+-------------------+-----------------------------------+
+| <entry>      | id            | version, language | version: semver (e.g. "0.1")      |
+| <heading>    | (none)        | id, level         | level: "1"|"2"|"3"|"4"|"5"|"6"    |
+| <list>       | (none)        | id, type          | type: "ordered" | "unordered"     |
+| <marker>     | type          | id, role          | type: "fact" | "misinformation"   |
+|              |               |                   |       | "slop" | "claim"          |
+|              |               |                   |       | "disputed"                |
+| <breakpoint> | id, type      | role              | type: "question" | "critique"     |
+|              |               |                   |       | "correction" | "note"     |
+| <source>     | id            | role, language    | id: MUST be unique string         |
+| <reference>  | target        | id                | target: MUST match a <source> id  |
+| <case>       | condition     | id                | condition: alphanumeric flag string|
++--------------+---------------+-------------------+-----------------------------------+
+
+
+7. Parsing and Processing Model
+
+7.1. Tokenizer State Machine
+
+   An FML tokenizer consumes a UTF-8 character stream and emits tokens:
+   - StartTag(name, attributes, position)
+   - EndTag(name, position)
+   - Text(value, position)
+   - Comment(value, position)
+
+   Tokenizer States:
+   1. DATA State:
+      - '<' -> Switch to TAG_OPEN state.
+      - End of File -> Emit EOF.
+      - Anything else -> Accumulate text; emit Text token.
+   2. TAG_OPEN State:
+      - '!' -> Check for "<!--"; switch to COMMENT state.
+      - '/' -> Switch to CLOSE_TAG_NAME state.
+      - [a-z] -> Re-consume character; switch to TAG_NAME state.
+      - Anything else -> Fatal syntax error in Strict Mode.
+   3. TAG_NAME State:
+      - Whitespace -> Switch to ATTR_BEFORE state.
+      - '>' -> Emit StartTag; switch to DATA state.
+      - [a-z0-9-_:] -> Accumulate tag name.
+      - Anything else -> Fatal syntax error.
+   4. ATTR_BEFORE State:
+      - Whitespace -> Ignore.
+      - '>' -> Emit StartTag; switch to DATA state.
+      - [a-z] -> Re-consume; switch to ATTR_NAME state.
+      - Anything else -> Fatal syntax error.
+   5. ATTR_NAME State:
+      - '=' -> Switch to ATTR_VALUE_BEFORE state.
+      - [a-z0-9-_:] -> Accumulate attribute name.
+      - Anything else -> Fatal syntax error.
+   6. ATTR_VALUE_BEFORE State:
+      - '"' -> Switch to ATTR_VALUE_DOUBLE state.
+      - '\'' -> Switch to ATTR_VALUE_SINGLE state.
+      - Anything else -> Fatal syntax error (Unquoted attribute).
+   7. ATTR_VALUE_DOUBLE / SINGLE State:
+      - Quote match -> Store attribute; switch to ATTR_BEFORE state.
+      - '&' -> Resolve entity reference inline.
+      - Anything else -> Accumulate attribute value.
+
+7.2. Tree Construction
+
+   The parser maintains a stack of open AST element nodes:
+   1. On StartTag:
+      - Validate parent-child containment against Section 5 rules.
+      - Construct Node; append to current stack top node's children.
+      - Push new Node onto stack.
+   2. On EndTag:
+      - Verify tag name matches stack top name.
+      - If mismatch in Strict Mode -> Fatal Error (Unmatched Closing Tag).
+      - Pop stack.
+   3. On Text:
+      - Verify stack top element allows text nodes.
+      - Append Text Node to stack top node's children.
+
+7.3. Validation Rules
+
+   After tree construction, the AST MUST pass validation before acceptance:
+   1. ID Uniqueness Check: Every id attribute in the document MUST be unique.
+   2. Target Resolution Check: Every <reference> target attribute MUST resolve
+      to an existing <source> element id within the same document.
+   3. Vocabulary Conformance: All non-extension tags MUST exist in Section 5 vocabulary.
+
+
+8. Namespace and Extension Mechanism
+
+8.1. Declarative Extension Registration
+
+   An extension MUST be registered explicitly inside the <metadata> section of an
+   <entry> before its tags can be used.
+
+   Registration Syntax:
+   <metadata>
+     <ext:register name="code-block" ns="ext:code" version="1.0" />
+   </metadata>
+
+8.2. Extension Element Syntax
+
+   Extension tags MUST use the reserved namespace prefix ext: followed by the tag name
+   (e.g., <ext:code>). Custom tags without the ext: prefix are syntactically invalid.
+
+8.3. Preservation and Tolerant Fallbacks
+
+   - Strict Mode Processing: If an unknown ext: element is encountered that lacks
+     a corresponding registration in <metadata>, the parser MUST halt with a
+     validation error.
+   - Tolerant Mode Processing: If an unknown ext: element is encountered, the editor/tooling
+     MUST preserve the node and its attributes in the AST, but MUST render its inner
+     text as a plain unstyled container without executing custom scripts.
+
+
+9. Canonical HTML Transformation Rules
+
+9.1. Transformation Pipeline
+
+   FML documents are rendered to HTML via a deterministic AST transform:
+   FML Document -> AST -> HTML DOM AST -> HTML5 String.
+
+9.2. Element Mapping Table
+
++------------------+-----------------------+-----------------------------------------------+
+| FML Element      | HTML Mapping Tag      | Generated Class & Data Attributes             |
++------------------+-----------------------+-----------------------------------------------+
+| <entry>          | <article>             | class="fml-entry" data-fml-id="{id}"          |
+| <title>          | <h1>                  | class="fml-title"                             |
+| <metadata>       | <header>              | class="fml-metadata"                          |
+| <author>         | <address>             | class="fml-author"                            |
+| <content>        | <main>                | class="fml-content"                           |
+| <section>        | <section>             | class="fml-section"                           |
+| <heading>        | <h1..h6>              | level mapping: <h{level}> class="fml-heading" |
+| <paragraph>      | <p>                   | class="fml-paragraph"                         |
+| <quote>          | blockquote            | class="fml-quote"                             |
+| <list type="u">  | <ul>                  | class="fml-list"                              |
+| <list type="o">  | <ol>                  | class="fml-list"                              |
+| <item>           | <li>                  | class="fml-item"                              |
+| <marker>         | <mark>                | class="fml-marker fml-marker-{type}"          |
+|                  |                       | data-fml-type="{type}"                        |
+| <breakpoint>     | <forum-breakpoint>    | class="fml-breakpoint" id="{id}"              |
+|                  | (Custom Web Component)| data-fml-type="{type}"                        |
+| <source>         | <aside>               | class="fml-source" id="{id}"                  |
+| <reference>      | <a>                   | class="fml-reference" href="#{target}"        |
+| <switch>         | <div class="switch">  | Evaluated client/server side based on condition|
++------------------+-----------------------+-----------------------------------------------+
+
+
+10. Security Considerations
+
+10.1. Cross-Site Scripting (XSS) Prevention
+
+   FML contains no executable script tags (<script> is strictly prohibited). When
+   transforming FML to HTML for rendering, all raw text nodes MUST be HTML-escaped.
+   Attributes mapped from FML to HTML (e.g., id, type) MUST be sanitized to allow
+   only alphanumeric characters and hyphens, preventing attribute injection attacks.
+
+10.2. Entity Expansion DoS Mitigation
+
+   Custom DTD entity declarations are prohibited in FML. Processors MUST NOT resolve
+   external URI entities. This completely eliminates Billion Laughs and XML External
+   Entity (XXE) expansion vectors.
+
+10.3. Extension Sandbox Isolations
+
+   Extension elements (<ext:*>) MUST remain purely declarative markup. An extension MUST NOT
+   be allowed to execute arbitrary JavaScript inline. Interactivity associated with
+   extensions MUST be bound strictly via isolated Shadow DOM Web Components.
+
+
+11. IANA Considerations
+
+   This document defines a new media type for FML content exchange.
+
+   Type name: application
+   Subtype name: fml+xml
+   Required parameters: none
+   Optional parameters: charset (MUST be "utf-8" if present)
+   Encoding considerations: binary (UTF-8 text)
+   Security considerations: See Section 10 of RFC 9901.
+   File extension(s): .fml
+   Macintosh file type code(s): TEXT
+
+
+12. Conformance and Acceptance Criteria
+
+12.1. Conformance Classes
+
+   An implementation is a Conforming FML 0.1 Parser if it:
+   1. Accepts all valid FML documents matching the ABNF grammar in Section 3.
+   2. Rejects all invalid FML documents in Strict Mode with line/column errors.
+   3. Generates AST outputs that strictly conform to Section 4.
+   4. Enforces vocabulary and validation constraints specified in Sections 5, 6, and 7.3.
+
+   An implementation is a Conforming FML 0.1 HTML Renderer if it:
+   1. Consumes a conforming FML AST.
+   2. Produces HTML output strictly adhering to the transformation rules in Section 9.
+
+12.2. Required Test Fixture Matrix
+
+   To achieve acceptance status, an implementation MUST pass a test suite containing:
+   - At least 100 distinct Valid FML Fixtures testing all permutations of tags,
+     attributes, nested sections, breakpoints, and extensions.
+   - At least 100 distinct Invalid FML Fixtures testing strict mode rejection for
+     unclosed tags, upper-case tags, invalid control chars, bad entities, unquoted
+     attributes, duplicate IDs, and dangling reference targets.
+
+
+13. References
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate Requirement
+              Levels", BCP 14, RFC 2119, March 1997.
+
+   [RFC3629]  Yergeau, F., "UTF-8, a transformation format of ISO 10646", STD 63,
+              RFC 3629, November 2003.
+
+   [RFC5234]  Crocker, D., Ed., and P. Overell, "Augmented BNF for Syntax
+              Specifications: ABNF", STD 68, RFC 5234, January 2008.
+
+   [RFC5646]  Phillips, A., Ed., and M. Davis, Ed., "Tags for Identifying
+              Languages", BCP 47, RFC 5646, September 2009.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC 2119
+              Key Words", BCP 14, RFC 8174, May 2017.
+
+   [WHATWG-HTML] WHATWG, "HTML Living Standard - Custom Elements and Parsing",
+                 https://html.spec.whatwg.org/.
+
+   [PROSEMIRROR] Haverbeke, M., "ProseMirror Document Model & Schemas",
+                 https://prosemirror.net/docs/guide/.

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Forum FML</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">FML 0.1</p>
+        <h1>Forum Markup Language</h1>
+      </div>
+      <button id="save-btn" type="button">Save to SQLite</button>
+    </header>
+
+    <main class="layout">
+      <section class="panel editor-panel">
+        <label for="fml-input">Document source (.fml or .html)</label>
+        <textarea id="fml-input" spellcheck="false"></textarea>
+        <div class="actions">
+          <button id="preview-btn" type="button" class="secondary">Preview</button>
+          <button id="load-btn" type="button" class="ghost">Load sample</button>
+        </div>
+      </section>
+
+      <section class="panel preview-panel">
+        <h2>Rendered preview</h2>
+        <div id="preview" class="preview"></div>
+      </section>
+    </main>
+
+    <section class="panel list-panel">
+      <h2>Stored entries</h2>
+      <ul id="entries-list"></ul>
+    </section>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
